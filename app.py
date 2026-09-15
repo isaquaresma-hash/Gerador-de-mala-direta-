@@ -71,7 +71,7 @@ def carregar_configuracao_estilo(caminho_imagem):
             z-index: 1;
         }}
         .block-container {{
-            padding-top: 5rem !important;
+            padding-top: 2rem !important;
             padding-bottom: 2rem !important;
         }}
         .titulo-personalizado {{
@@ -79,21 +79,21 @@ def carregar_configuracao_estilo(caminho_imagem):
             font-weight: bold;
             color: white !important;
             text-align: center !important;
-            margin-top: 130px !important;
+            margin-top: 10px !important;
             margin-bottom: 15px !important;
             width: 100%;
             display: block;
         }}
         .user-header-box {{
-            margin-top: 130px !important;
+            margin-top: 10px !important;
             text-align: right;
         }}
         .stApp {{
             background-image: url("data:image/png;base64,{encoded_string}");
-            background-size: 100% auto;
+            background-size: cover;
             background-position: top center;
             background-repeat: no-repeat;
-            background-attachment: fixed;
+            background-attachment: scroll; /* Mantém a imagem rolando com a página */
             background-color: #1a3323;
         }}
         .filter-header-badge {{
