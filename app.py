@@ -200,7 +200,7 @@ with col_head3:
 @st.cache_data
 def carregar_dados():
     df = pd.read_excel("sua_planilha.xlsx", header=0)
-    # Renomeia dinamicamente a coluna de 2023 para 2025 logo na leitura dos dados
+    # Renomeia a coluna mantendo a estrutura exata do banco de dados
     df.columns = [
         "Receita corrente liquida 2025" if "receita corrente liquida 2023" in str(col).strip().lower() 
         else str(col).strip() 
@@ -369,7 +369,6 @@ try:
             header_fill = PatternFill(start_color="143621", end_color="143621", fill_type="solid")
             header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
             
-            # Formatação de Cabeçalho e Ajuste Automático de Largura de Coluna
             for col_num, col_name in enumerate(todas_colunas_finais, 1):
                 col_letter = get_column_letter(col_num)
                 cell = worksheet.cell(row=1, column=col_num)
@@ -377,16 +376,23 @@ try:
                 cell.font = header_font
                 cell.alignment = Alignment(horizontal="center", vertical="center")
                 
-                # Identifica se a coluna é financeira
-                is_moeda = any(termo in str(col_name).lower() for termo in ["receita", "contribuição", "valor", "rcl"])
+                nome_col_lower = str(col_name).lower()
                 
-                # Formata valores nas células de dados
+                # REGRAS EXATAS DE FORMATAÇÃO DE MOEDA:
+                # 1. Aplica "R$" APENAS para colunas de moeda como "per capita", "contribuição", etc.
+                # 2. Mantém "Receita corrente liquida 2025" como número decimal simples (sem R$).
+                is_moeda_com_cifrao = ("per capita" in nome_col_lower or "contribuição" in nome_col_lower)
+                is_numero_decimal = ("receita corrente liquida" in nome_col_lower)
+                
                 for row_num in range(2, len(df_exportar) + 2):
                     data_cell = worksheet.cell(row=row_num, column=col_num)
-                    if is_moeda and isinstance(data_cell.value, (int, float)):
-                        data_cell.number_format = 'R$ #,##0.00'
+                    if isinstance(data_cell.value, (int, float)):
+                        if is_moeda_com_cifrao:
+                            data_cell.number_format = 'R$ #,##0.00'
+                        elif is_numero_decimal:
+                            data_cell.number_format = '#,##0.00'
 
-                # Cálculo dinâmico para evitar cortes de texto na coluna
+                # Largura automática das colunas
                 max_len = max(
                     len(str(col_name)),
                     max([len(str(worksheet.cell(row=r, column=col_num).value or '')) for r in range(2, len(df_exportar) + 2)], default=0)
