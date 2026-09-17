@@ -3,7 +3,8 @@ import pandas as pd
 from io import BytesIO
 import base64
 import re
-from openpyxl.styles import PatternFill, Font
+from openpyxl.styles import PatternFill, Font, Alignment
+from openpyxl.utils import get_column_letter
 
 # Configuração da página do Streamlit em largura total
 st.set_page_config(page_title="Gerador de Mala Direta", layout="wide")
@@ -27,7 +28,7 @@ def validar_login():
     if usuario in USUARIOS_AUTORIZADOS and USUARIOS_AUTORIZADOS[usuario] == senha:
         st.session_state["autenticado"] = True
         st.session_state["usuario_logado"] = usuario
-        del st.session_state["input_password"]  # Limpa a senha por segurança
+        del st.session_state["input_password"]
     else:
         st.session_state["autenticado"] = False
         st.error("⚠️ E-mail ou senha incorretos. Acesso negado.")
@@ -47,7 +48,6 @@ def tela_login():
         st.text_input("Senha:", type="password", key="input_password")
         st.button("Entrar no Sistema", on_click=validar_login, use_container_width=True)
 
-# Controle de sessão do usuário
 if "autenticado" not in st.session_state:
     st.session_state["autenticado"] = False
 
@@ -93,7 +93,7 @@ def carregar_configuracao_estilo(caminho_imagem):
             background-size: cover;
             background-position: top center;
             background-repeat: no-repeat;
-            background-attachment: scroll; /* Mantém a imagem rolando com a página */
+            background-attachment: scroll;
             background-color: #1a3323;
         }}
         .filter-header-badge {{
@@ -199,11 +199,17 @@ with col_head3:
 
 @st.cache_data
 def carregar_dados():
-    return pd.read_excel("sua_planilha.xlsx", header=0)
+    df = pd.read_excel("sua_planilha.xlsx", header=0)
+    # Renomeia dinamicamente a coluna de 2023 para 2025 logo na leitura dos dados
+    df.columns = [
+        "Receita corrente liquida 2025" if "receita corrente liquida 2023" in str(col).strip().lower() 
+        else str(col).strip() 
+        for col in df.columns
+    ]
+    return df
 
 try:
     df_original = carregar_dados()
-    df_original.columns = [str(col).strip() for col in df_original.columns]
     
     # Mapeamento dinâmico das colunas de filtro
     coluna_situacao = "Situação do Município" if "Situação do Município" in df_original.columns else (df_original.columns[2] if len(df_original.columns) > 2 else None)
@@ -212,7 +218,6 @@ try:
     coluna_uf = "UF" if "UF" in df_original.columns else (df_original.columns[6] if len(df_original.columns) > 6 else None)
     coluna_municipio = "Muncípio" if "Muncípio" in df_original.columns else ("Município" if "Município" in df_original.columns else (df_original.columns[7] if len(df_original.columns) > 7 else None))
 
-    # Guardando lista de colunas vitais de consulta/filtro (essas SEMPRE irão para o Excel final)
     colunas_principais_filtros = [col for col in [coluna_situacao, coluna_porte, coluna_ranking, coluna_uf, coluna_municipio] if col and col in df_original.columns]
 
     def normalizar(texto):
@@ -316,10 +321,8 @@ try:
         * **Tratamento 3**: Formato de pronome direto/saudação personalizada usada para correspondência da Mala Direta (ex: *Prefeito(a)* / *Senhor(a) Prefeito(a)*).
         """)
 
-    # Nomes das colunas a ocultar da caixa de seleção do multiselect
     colunas_para_remover_do_multiselect = [col.lower() for col in colunas_principais_filtros]
 
-    # Filtra colunas exportáveis removendo "valor 2027" e as 5 colunas de filtros
     colunas_exportaveis = [
         col for col in df_original.columns 
         if "valor 2027" not in str(col).strip().lower() 
@@ -350,10 +353,7 @@ try:
     )
 
     # --- PROCESSAMENTO E EXPORTAÇÃO ---
-    # Garante a inclusão automática das 5 colunas dos filtros principais + colunas marcadas pelo usuário
     conjunto_colunas = set(colunas_selecionadas).union(set(colunas_principais_filtros))
-    
-    # Preserva a ordem original exata das colunas na planilha
     todas_colunas_finais = [c for c in df_original.columns if c in conjunto_colunas]
 
     if todas_colunas_finais and len(df_filtrado) > 0:
@@ -369,11 +369,30 @@ try:
             header_fill = PatternFill(start_color="143621", end_color="143621", fill_type="solid")
             header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
             
+            # Formatação de Cabeçalho e Ajuste Automático de Largura de Coluna
             for col_num, col_name in enumerate(todas_colunas_finais, 1):
+                col_letter = get_column_letter(col_num)
                 cell = worksheet.cell(row=1, column=col_num)
                 cell.fill = header_fill
                 cell.font = header_font
-        
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+                
+                # Identifica se a coluna é financeira
+                is_moeda = any(termo in str(col_name).lower() for termo in ["receita", "contribuição", "valor", "rcl"])
+                
+                # Formata valores nas células de dados
+                for row_num in range(2, len(df_exportar) + 2):
+                    data_cell = worksheet.cell(row=row_num, column=col_num)
+                    if is_moeda and isinstance(data_cell.value, (int, float)):
+                        data_cell.number_format = 'R$ #,##0.00'
+
+                # Cálculo dinâmico para evitar cortes de texto na coluna
+                max_len = max(
+                    len(str(col_name)),
+                    max([len(str(worksheet.cell(row=r, column=col_num).value or '')) for r in range(2, len(df_exportar) + 2)], default=0)
+                )
+                worksheet.column_dimensions[col_letter].width = max(max_len + 5, 12)
+
         st.write(f"📊 Registros encontrados com os filtros atuais: **{len(df_exportar)}**")
         
         st.download_button(
